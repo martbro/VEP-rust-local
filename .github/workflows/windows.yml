@@ -1,0 +1,44 @@
+name: Windows x64
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2022
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: natera-open-source/vep-rs
+          ref: 74658a2065f9c7f8f21858d7d5abd7aa4c075daa
+          path: upstream
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            upstream/target
+          key: windows-vep-1.1.0-v1
+      - name: Compiler le moteur et le constructeur de cache
+        working-directory: upstream
+        run: cargo build --locked --release --no-default-features -p vep-cli -p vep-cache-builder --features vep-cache-builder/build --bin vep --bin vep-cache-builder
+      - name: Assembler le kit utilisateur
+        run: |
+          New-Item kit/bin -ItemType Directory -Force
+          Copy-Item upstream/target/release/vep.exe,upstream/target/release/vep-cache-builder.exe kit/bin
+          Copy-Item upstream/LICENSE,upstream/NOTICE kit/bin
+          curl.exe -fLsS https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -o python.zip
+          Expand-Archive python.zip kit/python
+          Copy-Item *.py,*.cmd,README.md,examples -Destination kit -Recurse
+          kit/python/python.exe -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          kit/bin/vep.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VEP-rust-local-Windows-x64
+          path: kit/
