@@ -24,20 +24,8 @@ jobs:
             ~/.cargo/registry
             upstream/target
           key: windows-vep-1.1.0-v1
-      - name: Compiler le moteur et le constructeur de cache
-        working-directory: upstream
-        run: cargo build --locked --release --no-default-features -p vep-cli -p vep-cache-builder --features vep-cache-builder/build --bin vep --bin vep-cache-builder
-      - name: Assembler le kit utilisateur
-        run: |
-          New-Item kit/bin -ItemType Directory -Force
-          Copy-Item upstream/target/release/vep.exe,upstream/target/release/vep-cache-builder.exe kit/bin
-          Copy-Item upstream/LICENSE,upstream/NOTICE kit/bin
-          curl.exe -fLsS https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -o python.zip
-          Expand-Archive python.zip kit/python
-          Copy-Item *.py,*.cmd,README.md,examples -Destination kit -Recurse
-          kit/python/python.exe -m unittest discover -s tests -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          kit/bin/vep.exe --version
+      - name: Construire puis essayer le kit sur le trio
+        run: ./packaging/build.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: VEP-rust-local-Windows-x64
