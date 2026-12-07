@@ -42,6 +42,11 @@ class FamilyTest(unittest.TestCase):
         del self.people["mother"]
         self.assertNotIn("denovo",self.evaluate()[1])
 
+    def test_multiallelic_parents(self):
+        calls = dict(proband=gt("1/2","0,18,16"),mother=gt("0/2","15,0,15"),father=gt("0/0","30,0,0"))
+        self.assertEqual(assess("1",1,2,"PASS",calls,self.people)[0]["origin"], "candidate_de_novo")
+        self.assertEqual(assess("1",2,2,"PASS",calls,self.people)[0]["origin"], "observed_in_mother")
+
     def test_invalid_family(self):
         self.assertIn("proband",pedigree(None,["A"]))
         with self.assertRaises(ValueError):

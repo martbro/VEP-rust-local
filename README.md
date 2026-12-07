@@ -4,13 +4,13 @@ Kit portable Windows x64 pour annoter des exomes constitutionnels en solo, duo o
 
 ## Démarrer
 
-Télécharger et extraire l’archive Windows dans un dossier utilisateur. Le kit inclut Python et les deux exécutables Rust. Windows 10/11 x64 avec curl.exe est la cible. Ouvrir PowerShell dans le dossier extrait. Ce test local utilise un petit chromosome de référence synthétique et les scores SpliceAI de démonstration du projet amont.
+Télécharger et extraire [l’archive Windows de la dernière version](https://github.com/martbro/VEP-rust-local/releases/latest) dans un dossier utilisateur. Le kit inclut Python et les deux exécutables Rust. Windows 10/11 x64 avec curl.exe est la cible. Ouvrir PowerShell dans le dossier extrait. Ce test local utilise un petit chromosome de référence synthétique et les scores SpliceAI de démonstration du projet amont.
 
 ```powershell
 .\vep-local.cmd annotate --data demo --vcf examples\trio.vcf --family examples\famille.tsv --out essai-trio
 ```
 
-Le résultat attendu comporte quatre allèles annotés, dont un candidat de novo au locus 21:17619700 et un petit indel dont un génotype parental manque. Le dossier de sortie doit être nouveau. Les données de démonstration servent exclusivement à cet essai.
+Le résultat attendu comporte quatre allèles annotés, dont deux candidats de novo (ALT G aux positions 21:17619500 et 21:17619700) et un petit indel dont un génotype parental manque. Le dossier de sortie doit être nouveau. Les données de démonstration servent exclusivement à cet essai.
 
 ## Installer les ressources une fois
 
@@ -21,7 +21,7 @@ Utiliser le SSD externe, par exemple E:. Prévoir plusieurs centaines de Go libr
 .\vep-local.cmd verify --data E:\VEP\GRCh38-116
 ```
 
-L’installation télécharge depuis Ensembl, ClinGen, ClinVar, gnomAD, UCSC et les fournisseurs de prédictions. Elle écrit les URL et empreintes des téléchargements puis un inventaire SHA-256. Relancer la même commande après une coupure. Garder la même sélection et un seul installateur actif par répertoire. Pour mettre à jour les ressources, installer un nouvel instantané dans un autre dossier.
+L’installation télécharge depuis Ensembl, ClinGen, ClinVar, gnomAD, UCSC et les fournisseurs de prédictions. Elle écrit les URL et empreintes des téléchargements puis un inventaire SHA-256. Avant de déclarer le profil prêt, elle annote un SNV gnomAD de contrôle sur chacun des 24 chromosomes avec les sources réellement configurées. Relancer la même commande après une coupure. Garder la même sélection et un seul installateur actif par répertoire. Pour mettre à jour les ressources, installer un nouvel instantané dans un autre dossier.
 
 Les options **du setup** comprennent `--genomes` pour gnomAD génomes (+563 Go environ), `--cadd` pour CADD v1.7 et `--extra chemin.json` pour les pistes complémentaires du laboratoire. Pour les sources à accès ou licence spécifiques, placer les fichiers GRCh38 et leurs index dans le sous-dossier `licensed` du répertoire des ressources. L’exemple pour dbNSFP et les prédictions SpliceAI SNV/indels remplace la configuration MANE SNV par les deux tables indiquées. Adapter les noms, colonnes et versions aux fichiers détenus avant de lancer setup. [Exemple de configuration](examples/complements.json) · [Formats et licences documentés par vep-rs](https://github.com/natera-open-source/vep-rs/blob/v1.1.0/docs/plugins.md)
 
@@ -44,7 +44,7 @@ Les chromosomes 1 à 22, X et Y sont acceptés avec ou sans préfixe chr. Le pro
 
 ### Observations familiales
 
-Le candidat de novo autosomique exige un allèle hétérozygote chez le cas index, deux génotypes parentaux 0/0 fiables et zéro lecture de l’ALT chez chaque parent. Les contrôles techniques du kit sont FILTER=PASS, FT passant ou non renseigné, DP ≥ 10, GQ ≥ 20, somme des AD ≥ 10, et pour un hétérozygote au moins 3 lectures ALT avec une fraction entre 20 et 80 %. Ces seuils sont des choix de dépistage technique. Les génotypes originaux et les motifs de qualité sont exportés. Les loci X/Y demandent une revue de ploïdie. Un duo peut établir que l’allèle est observé chez le parent testé. Un parent non testé ou non appelable ne permet pas de retenir un candidat de novo.
+Le candidat de novo autosomique exige un allèle hétérozygote chez le cas index, deux génotypes parentaux diploïdes fiables dépourvus de cet ALT et zéro lecture de l’ALT chez chaque parent. Les contrôles techniques du kit sont FILTER=PASS, FT passant ou non renseigné, DP ≥ 10, GQ ≥ 20, somme des AD ≥ 10, et pour un hétérozygote au moins 3 lectures ALT avec une fraction entre 20 et 80 %. Ces seuils sont des choix de dépistage technique. Les génotypes originaux et les motifs de qualité sont exportés. Les loci X/Y demandent une revue de ploïdie. Un duo peut établir que l’allèle est observé chez le parent testé. Un parent non testé ou non appelable ne permet pas de retenir un candidat de novo.
 
 Le contexte Tandem distingue la filiation déclarée et le candidat dérivé des lectures. Le candidat reste à valider (`denovo_established: false`). Le statut atteint ne suffit pas à renseigner la concordance avec une maladie. La relecture peut ensuite compléter le contexte de l’allèle dans Tandem.
 

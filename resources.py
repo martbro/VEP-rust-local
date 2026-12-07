@@ -1,12 +1,16 @@
 """Installation connectée et inventaire versionné pour l'analyse hors ligne."""
+import contextlib
+import gzip
 import hashlib
 import json
 import os
-from evidence import grantham_table, index_evidence, required_tools
+import re
+import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
+from evidence import grantham_table, index_evidence, required_tools
 from tracks import prepare_table
 
 CHROMS = [str(n) for n in range(1,23)] + ["X", "Y"]
@@ -64,7 +68,6 @@ def snapshot(root):
         url = entry["@id"]
         name = url.rsplit("/", 1)[-1]
         version = str(entry["version"])
-        import re
         if not re.fullmatch(r"GN\d+", name) or not re.fullmatch(r"[\d.]+", version) or urlsplit(url).hostname != "cspec.genome.network":
             raise ValueError(f"Référence ClinGen inattendue : {url}")
         key = f"{name}@{version}"
@@ -85,7 +88,14 @@ def snapshot(root):
     save(root / "cspec/couverture.json", coverage)
     return "cspec/genes.json"
 
-def setup(root, builder, extras=None, genomes=False, cadd=False):
+def setup(root, builder, extras=None, genomes=False, cadd=False, engine=None):
+    root.mkdir(parents=True, exist_ok=True)
+    # Le verrou SQLite est libéré par le système après une interruption.
+    with contextlib.closing(sqlite3.connect(root / ".setup.lock", timeout=0)) as lock:
+        lock.execute("BEGIN EXCLUSIVE")
+        install(root, builder, extras, genomes, cadd, engine or binary("vep"))
+
+def install(root, builder, extras, genomes, cadd, engine):
     root.mkdir(parents=True, exist_ok=True)
     if (root / "resources.json").exists():
         raise ValueError("Ce snapshot est installé. Choisir un nouveau répertoire pour une nouvelle version.")
@@ -195,12 +205,41 @@ def setup(root, builder, extras=None, genomes=False, cadd=False):
         for code, mentions in entry["criteria"].items():
             entry["criteria"][code] = {k: {"source":v,"configured":v in cfg["versions"]} for k,v in mentions.items()}
     save(root/"cspec/couverture.json", coverage)
+    validate_sources(root, cfg, engine)
     # L'inventaire couvre également les fichiers d'index dérivés et le cache.
     inventory = {p.relative_to(root).as_posix():digest(p) for p in sorted(root.rglob("*"))
-                 if p.is_file() and not p.name.endswith((".receipt.json",".part"))}
+                 if p.is_file() and p.name not in (".setup.lock","sha256.json") and not p.name.endswith((".receipt.json",".part"))}
     save(root/"sha256.json", inventory)
     cfg["inventory_sha256"] = digest(root/"sha256.json")
     save(root/"resources.json", cfg)
+
+def validate_sources(root, cfg, engine):
+    """Lire un vrai SNV par chromosome avec les sources finales avant publication."""
+    gnomad = next(s for s in cfg["custom"] if s["name"] == "gnomAD")
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        tmp = Path(tmp)
+        for chrom in CHROMS:
+            shard = root / gnomad["file"].replace("{chrom}", chrom)
+            with gzip.open(shard, "rt", encoding="utf-8") as src:
+                for line in src:
+                    if line.startswith("#"):
+                        continue
+                    seq, pos, _, ref, alt = line.split("\t", 5)[:5]
+                    if seq.removeprefix("chr") == chrom and ref in ("A","C","G","T") and alt in ("A","C","G","T"):
+                        break
+                else:
+                    raise ValueError(f"Aucun SNV de contrôle dans {shard}")
+            sample = tmp/"probe.vcf"
+            sample.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                              +f"{chrom}\t{pos}\tprobe\t{ref}\t{alt}\t.\t.\t.\n",encoding="utf-8")
+            output = tmp/f"check-{chrom}.vcf"
+            subprocess.run([str(engine.resolve()),"-i",sample.as_posix(),"-o",output.as_posix(),
+                "--format","vcf","--vcf","--offline","--assembly","GRCh38","--json_cache",cfg["cache"],
+                "--fasta",cfg["fasta"],"--check_ref","--safe","--dir_plugins",tmp.as_posix(),"--no_stats",
+                "--fork","2",*arguments(cfg,chrom)],cwd=root,check=True)
+            data = [l for l in output.read_text("utf-8").splitlines() if not l.startswith("#")]
+            if len(data)!=1 or "CSQ=" not in data[0].split("\t")[7]:
+                raise ValueError(f"Échec du contrôle d’installation au locus {chrom}:{pos}")
 
 def runtime(root):
     cfg = json.loads((root/"resources.json").read_text("utf-8"))

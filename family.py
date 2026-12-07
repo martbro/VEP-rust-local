@@ -53,6 +53,8 @@ def observation(data, index, nalt):
         reads, total = int(ad[index]), sum(map(int, ad))
         if total < 10:
             issues.append("allelic_depth")
+        if any(int(ad[a]) < 3 for a in set(alleles)):
+            issues.append("called_allele_depth")
         if not copies and reads:
             issues.append("ALT_reads_in_noncarrier")
         if copies and (reads < 3 or reads / total < 0.20 or
@@ -80,7 +82,7 @@ def assess(chrom, index, nalt, site_filter, data, people):
             reason = "review_ploidy"
         elif carriers:
             reason = "observed_in_" + "_and_".join(sorted(carriers))
-        elif len(parents) == 2 and all(not c["issues"] and c["alleles"] == [0, 0] for c in parents.values()) and p["copies"] == 1:
+        elif len(parents) == 2 and all(not c["issues"] and len(c["alleles"]) == 2 and c["copies"] == 0 for c in parents.values()) and p["copies"] == 1:
             reason = "candidate_de_novo"
             confirmed = all(people[r].get("parentage") == "confirmed" for r in parents)
             context["denovo"] = [dict(case_id=p["sample"], parents_tested=True,

@@ -141,7 +141,9 @@ def publish(tmp, db, cfg, specs, headers, csq_header, root):
         vcf.write(csq_header)
         vcf.write('##INFO=<ID=FAM_ORIGIN,Number=A,Type=String,Description="Observations per ALT for proband">\n')
         vcf.write(headers[-1])
-        snvs.write("##fileformat=VCFv4.2\n##reference=GRCh38\n"+VCF_HEAD)
+        snvs.write("##fileformat=VCFv4.2\n##reference=GRCh38\n")
+        snvs.writelines(h for h in headers if h.startswith("##FILTER="))
+        snvs.write(VCF_HEAD)
         contexts.write("{")
         separator = ""
         for n,line in db.execute("SELECT n,line FROM sites ORDER BY n"):
@@ -230,6 +232,7 @@ def main():
     init = sub.add_parser("setup",help="Installer les ressources sur le SSD (Internet)")
     init.add_argument("--data",type=Path,required=True)
     init.add_argument("--builder",type=Path,default=binary("vep-cache-builder"))
+    init.add_argument("--engine",type=Path,default=binary("vep"))
     init.add_argument("--extra",type=Path,help="Plugins et sources locales supplémentaires")
     init.add_argument("--genomes",action="store_true",help="Ajouter gnomAD génomes (+563 Go)")
     init.add_argument("--cadd",action="store_true",help="Ajouter le jeu CADD 1.7 selon vos droits")
@@ -242,7 +245,7 @@ def main():
     run.add_argument("--engine",type=Path,default=binary("vep"))
     args = parser.parse_args()
     if args.action == "setup":
-        setup(args.data.resolve(),args.builder,args.extra,args.genomes,args.cadd)
+        setup(args.data.resolve(),args.builder,args.extra,args.genomes,args.cadd,args.engine)
     elif args.action == "verify":
         root = args.data.resolve()
         cfg = runtime(root)
