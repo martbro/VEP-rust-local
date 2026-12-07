@@ -38,13 +38,14 @@ Le VCF conjoint doit contenir les identifiants des échantillons et les génotyp
 | sample | Identifiant VCF |
 | role | proband, mother, father |
 | affected | yes, no, unknown |
+| karyotype | XX, XY ou unknown, facultatif pour le cas index |
 | parentage | assumed ou confirmed, facultatif pour chaque parent |
 
 Les chromosomes 1 à 22, X et Y sont acceptés avec ou sans préfixe chr. Le programme vérifie REF contre le FASTA. Il traite les SNV et indels de moins de 50 bases modifiées, et exclut mitochondrie, contigs alternatifs et ALT symboliques. Sur une ligne mixte, les colonnes d’origine sont conservées pour préserver les génotypes et les index ALT. Un ALT hors périmètre reste sans CSQ, avec FAM_ORIGIN manquant.
 
 ### Observations familiales
 
-Le candidat de novo autosomique exige un allèle hétérozygote chez le cas index, deux génotypes parentaux diploïdes fiables dépourvus de cet ALT et zéro lecture de l’ALT chez chaque parent. Les contrôles techniques du kit sont FILTER=PASS, FT passant ou non renseigné, DP ≥ 10, GQ ≥ 20, somme des AD ≥ 10, et pour un hétérozygote au moins 3 lectures ALT avec une fraction entre 20 et 80 %. Ces seuils sont des choix de dépistage technique. Les génotypes originaux et les motifs de qualité sont exportés. Les loci X/Y demandent une revue de ploïdie. Un duo peut établir que l’allèle est observé chez le parent testé. Un parent non testé ou non appelable ne permet pas de retenir un candidat de novo.
+Le candidat de novo autosomique exige un allèle hétérozygote chez le cas index, deux génotypes parentaux diploïdes fiables dépourvus de cet ALT et zéro lecture de l’ALT chez chaque parent. Les contrôles techniques du kit sont FILTER=PASS, FT passant ou non renseigné, DP ≥ 10, GQ ≥ 20, somme des AD ≥ 10, et pour un hétérozygote au moins 3 lectures ALT avec une fraction entre 20 et 80 %. Ces seuils sont des choix de dépistage technique. Les génotypes originaux et les motifs de qualité sont exportés. Pour X/Y, le modèle utilise le caryotype déclaré du cas index, la ploïdie des appels et les régions pseudo-autosomiques GRCh38. Hors de ces régions, un cas XY peut avoir un candidat sur X après examen de la mère, ou sur Y après examen du père. Dans ces situations le champ Tandem qui demande les deux parents testés reste faux. Les cas sans modèle exploitable sont signalés pour revue. Un duo peut établir que l’allèle est observé chez le parent testé. Un parent non testé ou non appelable ne permet pas de retenir un candidat de novo.
 
 Le contexte Tandem distingue la filiation déclarée et le candidat dérivé des lectures. Le candidat reste à valider (`denovo_established: false`). Le statut atteint ne suffit pas à renseigner la concordance avec une maladie. La relecture peut ensuite compléter le contexte de l’allèle dans Tandem.
 

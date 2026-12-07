@@ -1,8 +1,10 @@
 """Observations par allèle dans un VCF familial conjoint."""
+
 import csv
 import re
 
 ROLES = {"proband", "mother", "father"}
+
 
 def pedigree(path, samples):
     if not samples or len(samples) != len(set(samples)):
@@ -25,11 +27,14 @@ def pedigree(path, samples):
                 raise ValueError("affected doit être yes, no ou unknown")
             if row.get("parentage") not in (None, "", "confirmed", "assumed"):
                 raise ValueError("parentage doit être confirmed ou assumed")
+            if row.get("karyotype") not in (None, "", "XX", "XY", "unknown"):
+                raise ValueError("karyotype doit être XX, XY ou unknown")
             people[role] = row
             seen.add(name)
     if "proband" not in people or seen != set(samples):
         raise ValueError("Associer chaque échantillon à un rôle, dont un proband")
     return people
+
 
 def observation(data, index, nalt):
     gt = data.get("GT", ".")
@@ -57,12 +62,35 @@ def observation(data, index, nalt):
             issues.append("called_allele_depth")
         if not copies and reads:
             issues.append("ALT_reads_in_noncarrier")
-        if copies and (reads < 3 or reads / total < 0.20 or
-                       (len(alleles) == 2 and copies == 1 and reads / total > 0.80)):
+        if copies and (
+            reads < 3
+            or reads / total < 0.20
+            or (len(alleles) == 2 and copies == 1 and reads / total > 0.80)
+        ):
             issues.append("allele_balance")
     return dict(raw, alleles=alleles, copies=copies, issues=issues)
 
-def assess(chrom, index, nalt, site_filter, data, people):
+
+def parental_ploidy(chrom, start, end, karyotype, child_ploidy):
+    if chrom not in ("X", "Y"):
+        return {"mother": 2, "father": 2} if child_ploidy == 2 else {}
+    if not start or not end or karyotype not in ("XX", "XY"):
+        return {}
+    # GRC GRCh38, coordonnées 1-based inclusives. Les appels PAR sont représentés sur X.
+    par = ((10001, 2781479), (155701383, 156030895) if chrom == "X" else (56887903, 57217415))
+    for lo, hi in par:
+        if start <= hi and end >= lo:
+            if chrom == "X" and lo <= start <= end <= hi and child_ploidy == 2:
+                return {"mother": 2, "father": 2}
+            return {}
+    if karyotype == "XX" and chrom == "X" and child_ploidy == 2:
+        return {"mother": 2, "father": 1}
+    if karyotype == "XY" and child_ploidy == 1:
+        return {"mother": 2} if chrom == "X" else {"father": 1}
+    return {}
+
+
+def assess(chrom, index, nalt, site_filter, data, people, start=None, end=None):
     calls = {}
     for role, person in people.items():
         call = observation(data[person["sample"]], index, nalt)
@@ -73,23 +101,40 @@ def assess(chrom, index, nalt, site_filter, data, people):
     reason = "indeterminate"
     if not p["issues"] and p["copies"] and site_filter == "PASS":
         n = len(p["alleles"])
-        context["zygosity"] = ("hemizygous" if n == 1 and chrom in ("X", "Y") else
-                               "homozygous" if n == 2 and p["copies"] == 2 else "heterozygous")
+        context["zygosity"] = (
+            "hemizygous"
+            if n == 1 and chrom in ("X", "Y")
+            else "homozygous"
+            if n == 2 and p["copies"] == 2
+            else "heterozygous"
+        )
         if n == 1 and chrom not in ("X", "Y"):
             context.clear()
-        carriers = [r for r,c in parents.items() if not c["issues"] and c["copies"]]
-        if chrom in ("X", "Y") or n != 2:
+        model = parental_ploidy(chrom, start, end, people["proband"].get("karyotype"), n)
+        reliable = {
+            r: c
+            for r, c in parents.items()
+            if r in model and not c["issues"] and len(c["alleles"]) == model[r]
+        }
+        carriers = [r for r, c in reliable.items() if c["copies"]]
+        if not model:
             reason = "review_ploidy"
         elif carriers:
             reason = "observed_in_" + "_and_".join(sorted(carriers))
-        elif len(parents) == 2 and all(not c["issues"] and len(c["alleles"]) == 2 and c["copies"] == 0 for c in parents.values()) and p["copies"] == 1:
+        elif reliable.keys() == model.keys() and p["copies"] == 1:
             reason = "candidate_de_novo"
-            confirmed = all(people[r].get("parentage") == "confirmed" for r in parents)
-            context["denovo"] = [dict(case_id=p["sample"], parents_tested=True,
-                parental_relationships="confirmed" if confirmed else "assumed",
-                denovo_established=False, reason="Candidat sur génotypes conjoints. Validation de l'observation requise.",
-                source="VEP-rust-local / GT, AD, DP, GQ, FILTER")]
-        elif len(parents) < 2:
+            confirmed = all(people[r].get("parentage") == "confirmed" for r in model)
+            context["denovo"] = [
+                dict(
+                    case_id=p["sample"],
+                    parents_tested=(len(model) == 2),
+                    parental_relationships="confirmed" if confirmed else "assumed",
+                    denovo_established=False,
+                    reason="Candidat sur génotypes conjoints. Validation de l'observation requise.",
+                    source="VEP-rust-local / GT, AD, DP, GQ, FILTER",
+                )
+            ]
+        elif not model.keys() <= parents.keys():
             reason = "incomplete_family"
     elif p["alleles"] and not p["copies"] and not p["issues"]:
         reason = "absent_in_proband"

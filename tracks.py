@@ -1,4 +1,5 @@
 """Préparation locale des tables ponctuelles des plugins au format BGZF + TBI."""
+
 import csv
 import gzip
 import io
@@ -9,12 +10,17 @@ import zipfile
 import zlib
 from pathlib import Path
 
+
 def block(data):
     compressor = zlib.compressobj(5, zlib.DEFLATED, -15)
     payload = compressor.compress(data) + compressor.flush()
-    return (bytes.fromhex("1f8b08040000000000ff060042430200") +
-            struct.pack("<H", len(payload) + 25) + payload +
-            struct.pack("<II", zlib.crc32(data), len(data)))
+    return (
+        bytes.fromhex("1f8b08040000000000ff060042430200")
+        + struct.pack("<H", len(payload) + 25)
+        + payload
+        + struct.pack("<II", zlib.crc32(data), len(data))
+    )
+
 
 class Blocks:
     def __init__(self, stream):
@@ -34,6 +40,7 @@ class Blocks:
         if self.pending:
             self.stream.write(block(self.pending))
         self.stream.write(block(b""))
+
 
 def indexed_table(path, header, rows, position_column):
     sections = {}
@@ -65,8 +72,13 @@ def indexed_table(path, header, rows, position_column):
     with Path(str(path) + ".tbi").open("wb") as target:
         out = Blocks(target)
         names = b"".join(k.encode() + b"\0" for k in sections)
-        out.write(b"TBI\1" + struct.pack("<8i", len(sections), 0, 1, position_column,
-                                        position_column, 35, 0, len(names)) + names)
+        out.write(
+            b"TBI\1"
+            + struct.pack(
+                "<8i", len(sections), 0, 1, position_column, position_column, 35, 0, len(names)
+            )
+            + names
+        )
         for bins, linear in sections.values():
             out.write(struct.pack("<i", len(bins)))
             for window, (start, end) in bins.items():
@@ -74,6 +86,7 @@ def indexed_table(path, header, rows, position_column):
             out.write(struct.pack("<i", len(linear)))
             out.write(struct.pack(f"<{len(linear)}Q", *linear))
         out.finish()
+
 
 def prepare_table(kind, source, output):
     if kind == "revel":
@@ -83,18 +96,32 @@ def prepare_table(kind, source, output):
                 db.execute("PRAGMA temp_store=FILE")
                 db.execute("CREATE TABLE scores(chr TEXT, pos INTEGER, line BLOB)")
                 with zipfile.ZipFile(source) as archive:
-                    names = [n for n in archive.namelist() if "revel_with_transcript_ids" in n and not n.startswith("__MACOSX")]
+                    names = [
+                        n
+                        for n in archive.namelist()
+                        if "revel_with_transcript_ids" in n and not n.startswith("__MACOSX")
+                    ]
                     if len(names) != 1:
                         raise ValueError(f"Archive REVEL v1.3 inattendue : {names}")
                     with archive.open(names[0]) as member:
                         reader = csv.reader(io.TextIOWrapper(member, encoding="utf-8-sig"))
                         header = next(reader)
-                        if header[:5] != ["chr","hg19_pos","grch38_pos","ref","alt"]:
+                        if header[:5] != ["chr", "hg19_pos", "grch38_pos", "ref", "alt"]:
                             raise ValueError(f"En-tête REVEL inattendu : {header}")
-                        db.executemany("INSERT INTO scores VALUES (?,?,?)",
-                            ((r[0], int(r[2]), ("\t".join(r)+"\n").encode()) for r in reader if r[2] != "."))
-                indexed_table(output, ("#" + "\t".join(header) + "\n").encode(),
-                              db.execute("SELECT chr,pos,line FROM scores ORDER BY chr,pos"), 3)
+                        db.executemany(
+                            "INSERT INTO scores VALUES (?,?,?)",
+                            (
+                                (r[0], int(r[2]), ("\t".join(r) + "\n").encode())
+                                for r in reader
+                                if r[2] != "."
+                            ),
+                        )
+                indexed_table(
+                    output,
+                    ("#" + "\t".join(header) + "\n").encode(),
+                    db.execute("SELECT chr,pos,line FROM scores ORDER BY chr,pos"),
+                    3,
+                )
             finally:
                 db.close()
     else:
@@ -103,11 +130,13 @@ def prepare_table(kind, source, output):
                 header = next(src).replace(b"locus\t", b"#chr\tpos\t", 1)
                 if not header.startswith(b"#chr\tpos\t"):
                     raise ValueError("En-tête gnomAD coverage inattendu")
+
                 def coverage_rows():
                     for row in src:
                         locus, rest = row.split(b"\t", 1)
                         chrom, pos = locus.rsplit(b":", 1)
-                        yield chrom.decode(), int(pos), chrom+b"\t"+pos+b"\t"+rest
+                        yield chrom.decode(), int(pos), chrom + b"\t" + pos + b"\t" + rest
+
                 indexed_table(output, header, coverage_rows(), 2)
                 return
             header = bytearray()
@@ -119,8 +148,10 @@ def prepare_table(kind, source, output):
             else:
                 raise ValueError("Table vide")
             from itertools import chain
+
             def rows():
                 for raw in chain([line], src):
                     chrom, pos, _ = raw.split(b"\t", 2)
                     yield chrom.decode(), int(pos), raw
+
             indexed_table(output, header, rows(), 2)

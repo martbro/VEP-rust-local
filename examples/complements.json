@@ -1,7 +1,7 @@
 {
   "plugins": [
     ["SpliceAI", "snv=licensed/spliceai_scores.masked.snv.hg38.vcf.gz", "indel=licensed/spliceai_scores.masked.indel.hg38.vcf.gz"],
-    ["dbNSFP", "licensed/dbNSFP4.9a_grch38.gz", "VEST4_score", "MutationTaster_pred", "BayesDel_addAF_score", "SIFT_score", "Polyphen2_HDIV_score"]
+    ["dbNSFP", "licensed/dbNSFP4.9a_grch38.gz", "VEST4_score", "MutationTaster_pred", "BayesDel_noAF_score", "BayesDel_addAF_score", "MPC_score", "SIFT_score", "Polyphen2_HDIV_score"]
   ],
   "versions": {
     "SpliceAI": "Illumina v1.3 masked GRCh38 SNV et indels",
