@@ -23,5 +23,7 @@ Copy-Item *.py,*.cmd,README.md,examples -Destination kit -Recurse -Force
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./kit/python/python.exe -m unittest discover -s tests -v
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& ./kit/vep-local.cmd
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./kit/vep-local.cmd annotate --data kit/demo --vcf examples/trio.vcf --family examples/famille.tsv --out (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

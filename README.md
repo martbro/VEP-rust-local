@@ -4,7 +4,15 @@ Kit portable Windows x64 pour annoter des exomes constitutionnels en solo, duo o
 
 ## Démarrer
 
-Télécharger et extraire [l’archive Windows de la dernière version](https://github.com/martbro/VEP-rust-local/releases/latest) dans un dossier utilisateur. Le kit inclut Python et les deux exécutables Rust. Windows 10/11 x64 avec curl.exe est la cible. Ouvrir PowerShell dans le dossier extrait. Ce test local utilise un petit chromosome de référence synthétique et les scores SpliceAI de démonstration du projet amont.
+**[Télécharger le kit Windows x64 prêt à l’emploi](https://github.com/martbro/VEP-rust-local/releases/latest/download/VEP-rust-local-Windows-x64.zip)** pour Windows 10 ou 11. Le kit inclut Python et les deux exécutables Rust. La préparation des ressources utilise curl.exe.
+
+1. Utiliser **Extraire tout** dans l’Explorateur Windows et choisir un nouveau dossier.
+2. Ouvrir PowerShell dans le dossier qui contient ensemble `vep-local.cmd`, `python`, `bin`, `demo` et `examples`.
+3. Lancer `.\vep-local.cmd --help` pour afficher les commandes disponibles.
+
+Si Windows affiche « Le chemin d’accès spécifié est introuvable » dans `VEP-rust-local-main`, la commande **Code → Download ZIP** de GitHub fournit les sources seules. Utiliser le lien du kit ci-dessus. Dans le dossier du kit extrait, `Test-Path .\python\python.exe` doit renvoyer `True`.
+
+Pour vérifier l’installation hors ligne, lancer le test suivant avec la référence réduite et les scores SpliceAI de démonstration du projet amont.
 
 ```powershell
 .\vep-local.cmd annotate --data demo --vcf examples\trio.vcf --family examples\famille.tsv --out essai-trio
